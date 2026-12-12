@@ -1,0 +1,53 @@
+name: APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack vadimApp_updated.zip
+        run: |
+          if [ ! -f vadimApp_updated.zip ]; then
+            echo "::error::В корне репозитория нет файла vadimApp_updated.zip. Загрузите его через Add file -> Upload files."
+            ls -la
+            exit 1
+          fi
+          unzip -o vadimApp_updated.zip -x '.github/*'
+          test -f build.gradle && test -f settings.gradle && test -f src/main/AndroidManifest.xml
+          ls -la
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK
+        run: |
+          SDKM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Collect APK
+        run: |
+          set -e
+          ls -la build/outputs/apk/debug/
+          cp build/outputs/apk/debug/*.apk vadimApp.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vadimApp
+          path: vadimApp.apk
+          if-no-files-found: error
